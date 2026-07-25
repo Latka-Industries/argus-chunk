@@ -5,11 +5,12 @@
 ![Build](https://github.com/Latka-Industries/argus-chunk/workflows/Build/badge.svg)
 ![Rust](https://img.shields.io/badge/rust-1.95-orange.svg)
 
-_[Round his head Argus had a hundred eyes.
-These eyes took turns resting two at a time,
-while the others kept watching and remained
-on guard. No matter where he was standing,
-he could see Io.][ovid]_
+> Round his head Argus had a hundred eyes.  
+> These eyes took turns resting two at a time,  
+> while the others kept watching and remained  
+> on guard. No matter where he was standing,  
+> he could see Io.  
+> — _[Metamorphoses][ovid]_
 
 **Argus watches over chunk IO** — little-endian wire primitives, bounds-checked
 spans, and raw/zstd payload codecs.
