@@ -7,20 +7,29 @@
 use std::ops::Range;
 
 /// Round `n` up to the next multiple of 8.
+///
+/// Already aligned values are returned unchanged.
+///
+/// # Panics
+///
+/// In debug builds, values greater than `u64::MAX - 7` overflow and panic.
+/// Wire offsets should be bounds-checked before alignment.
 #[inline]
 #[must_use]
 pub const fn align8(n: u64) -> u64 {
     (n + 7) & !7
 }
 
-/// Bytes to append so `(len + result) % 8 == 0`.
+/// Return the number of padding bytes needed for 8-byte alignment.
+///
+/// The result is always in `0..=7`, and is zero when `len` is already aligned.
 #[inline]
 #[must_use]
 pub const fn padding_to_align8(len: usize) -> usize {
     (8 - (len % 8)) % 8
 }
 
-/// Why a byte span `[offset, offset + len)` does not fit in a container.
+/// Why a half-open byte span `[offset, offset + len)` is invalid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpanError {
     /// `offset + len` overflowed `u64` / `usize`.
@@ -34,6 +43,8 @@ pub enum SpanError {
 
 /// Validate `offset + len <= container_len` for a half-open byte span.
 ///
+/// A zero-length span at `container_len` is valid.
+///
 /// # Errors
 ///
 /// Returns [`SpanError`] when the span overflows or exceeds `container_len`.
@@ -45,7 +56,10 @@ pub fn checked_u64_byte_span(offset: u64, len: u64, container_len: u64) -> Resul
     Ok(())
 }
 
-/// Half-open subslice range when `offset + len` fits in `container_len`.
+/// Construct a half-open subslice range after validating its bounds.
+///
+/// This function performs the arithmetic without indexing a slice, allowing
+/// callers to translate [`SpanError`] into a format-specific error first.
 ///
 /// # Errors
 ///
@@ -86,7 +100,11 @@ impl<'a> LeWriter<'a> {
         self.pos
     }
 
-    /// Write raw bytes verbatim.
+    /// Write raw bytes verbatim and advance the cursor.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `bytes` does not fit in the remaining output buffer.
     #[inline]
     pub fn put_bytes(&mut self, bytes: &[u8]) {
         self.buf[self.pos..self.pos + bytes.len()].copy_from_slice(bytes);
@@ -94,24 +112,40 @@ impl<'a> LeWriter<'a> {
     }
 
     /// Write a `u16` in little-endian order.
+    ///
+    /// # Panics
+    ///
+    /// Panics if fewer than 2 bytes remain.
     #[inline]
     pub fn put_u16(&mut self, v: u16) {
         self.put_bytes(&v.to_le_bytes());
     }
 
     /// Write a `u32` in little-endian order.
+    ///
+    /// # Panics
+    ///
+    /// Panics if fewer than 4 bytes remain.
     #[inline]
     pub fn put_u32(&mut self, v: u32) {
         self.put_bytes(&v.to_le_bytes());
     }
 
     /// Write a `u64` in little-endian order.
+    ///
+    /// # Panics
+    ///
+    /// Panics if fewer than 8 bytes remain.
     #[inline]
     pub fn put_u64(&mut self, v: u64) {
         self.put_bytes(&v.to_le_bytes());
     }
 
-    /// Write `count` zero bytes (reserved padding).
+    /// Write `count` zero bytes, typically for reserved fields or padding.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `count` exceeds the remaining output length.
     #[inline]
     pub fn put_zeros(&mut self, count: usize) {
         self.buf[self.pos..self.pos + count].fill(0);
@@ -134,7 +168,8 @@ pub struct BufferTooShort {
 /// Cursor that reads little-endian primitives from a byte slice.
 ///
 /// Length is validated once by the caller (via [`LeReader::require`]); the
-/// typed readers then advance without re-checking.
+/// typed readers then advance without returning per-field errors. This keeps
+/// fixed-layout parsers concise while making the initial size check explicit.
 #[derive(Debug)]
 pub struct LeReader<'a> {
     buf: &'a [u8],
@@ -143,6 +178,8 @@ pub struct LeReader<'a> {
 
 impl<'a> LeReader<'a> {
     /// Create a reader over `buf`, starting at offset 0.
+    ///
+    /// Prefer [`Self::require`] when parsing untrusted input.
     #[inline]
     #[must_use]
     pub fn new(buf: &'a [u8]) -> Self {
@@ -177,14 +214,18 @@ impl<'a> LeReader<'a> {
         self.pos
     }
 
-    /// Remaining unread bytes.
+    /// Return the remaining unread bytes without advancing the cursor.
     #[inline]
     #[must_use]
     pub fn remaining(&self) -> &'a [u8] {
         &self.buf[self.pos..]
     }
 
-    /// Read a fixed 4-byte array (e.g. a magic tag).
+    /// Read a fixed 4-byte array (for example, a magic tag).
+    ///
+    /// # Panics
+    ///
+    /// Panics if fewer than 4 bytes remain.
     #[inline]
     pub fn take_4(&mut self) -> [u8; 4] {
         let mut out = [0u8; 4];
@@ -193,7 +234,11 @@ impl<'a> LeReader<'a> {
         out
     }
 
-    /// Read a fixed 16-byte array (e.g. a UUID).
+    /// Read a fixed 16-byte array (for example, a UUID).
+    ///
+    /// # Panics
+    ///
+    /// Panics if fewer than 16 bytes remain.
     #[inline]
     pub fn take_16(&mut self) -> [u8; 16] {
         let mut out = [0u8; 16];
@@ -203,6 +248,10 @@ impl<'a> LeReader<'a> {
     }
 
     /// Read a little-endian `u16`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if fewer than 2 bytes remain.
     #[inline]
     pub fn take_u16(&mut self) -> u16 {
         let mut b = [0u8; 2];
@@ -212,6 +261,10 @@ impl<'a> LeReader<'a> {
     }
 
     /// Read a little-endian `u32`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if fewer than 4 bytes remain.
     #[inline]
     pub fn take_u32(&mut self) -> u32 {
         let mut b = [0u8; 4];
@@ -221,6 +274,10 @@ impl<'a> LeReader<'a> {
     }
 
     /// Read a little-endian `u64`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if fewer than 8 bytes remain.
     #[inline]
     pub fn take_u64(&mut self) -> u64 {
         let mut b = [0u8; 8];
@@ -229,7 +286,14 @@ impl<'a> LeReader<'a> {
         u64::from_le_bytes(b)
     }
 
-    /// Skip `count` bytes (reserved fields).
+    /// Advance over `count` bytes, typically reserved fields.
+    ///
+    /// The bounds failure is observed by the next method that slices the
+    /// buffer, or immediately by [`Self::remaining`].
+    ///
+    /// # Panics
+    ///
+    /// Addition overflows only for unrealistically large `count` values.
     #[inline]
     pub fn skip(&mut self, count: usize) {
         self.pos += count;

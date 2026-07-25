@@ -5,6 +5,12 @@
 ![Build](https://github.com/Latka-Industries/argus-chunk/workflows/Build/badge.svg)
 ![Rust](https://img.shields.io/badge/rust-1.95-orange.svg)
 
+_[Round his head Argus had a hundred eyes.
+These eyes took turns resting two at a time,
+while the others kept watching and remained
+on guard. No matter where he was standing,
+he could see Io.][ovid]_
+
 **Argus watches over chunk IO** — little-endian wire primitives, bounds-checked
 spans, and raw/zstd payload codecs.
 
@@ -33,3 +39,5 @@ Import as `argus` (`[lib] name = "argus"`).
 ## License
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
+
+[ovid]: https://bookshop.org/p/books/ovid-metamorphoses-brandino-rangoni-machiavelli/cf9e73ac875648ee?ean=9780244075248&bkshp-astro=t

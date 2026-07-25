@@ -2,21 +2,28 @@
 //!
 //! Wire tags: **`0` = raw** (`stored_byte_len == raw_byte_len`), **`1` = zstd**
 //! (frame that decompresses to `raw_byte_len` bytes).
+//!
+//! Decoding validates the logical length recorded by the caller. It does not
+//! validate file offsets or stored spans; use [`crate::le`] before passing a
+//! slice into [`decode`].
 
 use std::borrow::Cow;
 
-/// Payload storage codec (`u32` on the wire).
+/// Payload storage codec represented as a `u32` on disk.
+///
+/// The numeric discriminants are part of the shared wire contract and must
+/// not be renumbered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
 pub enum PayloadCodec {
-    /// Stored bytes equal raw bytes.
+    /// Stored bytes are the raw payload (`stored_byte_len == raw_byte_len`).
     Raw = 0,
-    /// Payload is a zstd frame decoding to `raw_byte_len` bytes.
+    /// Stored bytes are one zstd frame decoding to `raw_byte_len` bytes.
     Zstd = 1,
 }
 
 impl PayloadCodec {
-    /// Decode a codec discriminant.
+    /// Convert a wire discriminant into a supported codec.
     ///
     /// # Errors
     ///
@@ -29,14 +36,14 @@ impl PayloadCodec {
         }
     }
 
-    /// The `u32` discriminant stored on disk.
+    /// Return the stable `u32` discriminant stored on disk.
     #[must_use]
     pub const fn as_u32(self) -> u32 {
         self as u32
     }
 }
 
-/// Errors from encode / decode.
+/// Failures while selecting, encoding, or decoding a payload codec.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CodecError {
     /// Unknown codec tag.
@@ -66,7 +73,10 @@ pub enum CodecError {
     Zstd(String),
 }
 
-/// Encode uncompressed bytes for the given wire codec.
+/// Encode uncompressed bytes using the selected wire codec.
+///
+/// Raw encoding copies `raw` unchanged. Zstd uses the library's default
+/// compression level (`0`) so the format does not prescribe a tuning level.
 ///
 /// # Errors
 ///
@@ -82,6 +92,9 @@ pub fn encode(codec: PayloadCodec, raw: &[u8]) -> Result<Vec<u8>, CodecError> {
 ///
 /// Raw → [`Cow::Borrowed`]; zstd → owned. For raw, `stored.len()` must equal
 /// `raw_byte_len`.
+///
+/// The `Cow` return avoids allocating for memory-mapped raw chunks while
+/// preserving one API for compressed and uncompressed payloads.
 ///
 /// # Errors
 ///
@@ -100,10 +113,13 @@ pub fn decode<'a>(
                     stored: stored_len,
                 });
             }
+            // Keep raw mmap-backed payloads zero-copy.
             Ok(Cow::Borrowed(stored))
         }
         PayloadCodec::Zstd => {
             let dec = zstd::decode_all(stored).map_err(|e| CodecError::Zstd(e.to_string()))?;
+            // A valid zstd frame is not enough: its logical size must agree
+            // with the format-specific index row supplied by the caller.
             if dec.len() as u64 != raw_byte_len {
                 return Err(CodecError::DecodedLengthMismatch {
                     decoded: dec.len(),
