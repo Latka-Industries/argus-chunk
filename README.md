@@ -1,5 +1,10 @@
 # argus-chunk
 
+[![Crates.io](https://img.shields.io/crates/v/argus-chunk.svg)](https://crates.io/crates/argus-chunk)
+[![docs.rs](https://img.shields.io/docsrs/argus-chunk)](https://docs.rs/argus-chunk)
+![Build](https://github.com/Latka-Industries/argus-chunk/workflows/Build/badge.svg)
+![Rust](https://img.shields.io/badge/rust-1.95-orange.svg)
+
 **Argus watches over chunk IO** — little-endian wire primitives, bounds-checked
 spans, and raw/zstd payload codecs.
 
