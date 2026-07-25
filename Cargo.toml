@@ -1,0 +1,30 @@
+[package]
+name = "argus-chunk"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+authors = ["AHurowitz <latkaindustries@gmail.com>"]
+description = "Argus watches over chunk IO — little-endian wire primitives, bounds-checked spans, and raw/zstd codecs"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Latka-Industries/argus-chunk"
+readme = "README.md"
+keywords = ["wire", "mmap", "zstd", "chunk", "binary"]
+categories = ["encoding", "filesystem", "data-structures"]
+
+[lib]
+name = "argus"
+path = "src/lib.rs"
+
+[dependencies]
+memmap2 = "0.9.11"
+thiserror = "2.0.18"
+zstd = "0.13.3"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true
